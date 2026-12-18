@@ -13,6 +13,8 @@ addon/                          the add-on, exactly as packaged
     rawinput.py                 touchpad reading and pointer blocking (Windows)
     recognizer.py               gesture recognizer (shared with the Linux version)
     edges.py                    edge swipe detector (shared with the Linux version)
+    touchpadMap.py              touchpad map (shared with the Linux version)
+    updateCheck.py              update finder (GitHub releases)
     systemPanels.py             taskbar layout and edge swipe actions
     winGestures.py              Windows' own touchpad gestures off and on
 docs/                           this documentation
@@ -46,6 +48,8 @@ It runs every test and prints one line per file. Any failure is printed in full.
 | Test | Checks |
 | --- | --- |
 | `test_rec.py` | Every gesture the recognizer reports, from simulated finger movements |
+| `test_map.py` | Recording a map, converting positions, ignoring touches outside it, and gestures inside a map |
+| `test_update.py` | Version comparison, finding the add-on file in a release, and refusing downloads from other sites |
 | `test_edges.py` | Every edge swipe rule, including the exact 5% and 40% limits, and that the recognizer reports nothing for an edge swipe |
 | `test_plugin.py` | Reading controls, gesture names, and that every `tp:` binding is a real gesture |
 | `test_panels.py` | The edge swipe action for each taskbar position, Windows 10 and 11 keys, and the settings sections |
@@ -55,7 +59,7 @@ What the tests cannot check: reading a real touchpad, NVDA's speech, focus movin
 
 ## Shared files
 
-`recognizer.py` and `edges.py` are used unchanged by Setu Trackpad Gestures, the Linux version for Orca. Keep them free of NVDA, Orca, Windows and Linux imports. A change to either should be made in both projects at the same time, and `test_rec.py` and `test_edges.py` should pass in both.
+`recognizer.py`, `edges.py` and `touchpadMap.py` are used unchanged by Setu Trackpad Gestures, the Linux version for Orca. Keep them free of NVDA, Orca, Windows and Linux imports. A change to either should be made in both projects at the same time, and `test_rec.py` and `test_edges.py` should pass in both.
 
 `edges.py` reads one internal attribute of the recognizer, `_session`, to make it forget an edge swipe. If the recognizer is restructured, keep that attribute or change `EdgeDetector._forget` to match.
 
@@ -94,7 +98,7 @@ Add an entry to `READING_CONTROLS` in `__init__.py` (id, label, on by default, a
 3. Convert the help to the user guide: `pandoc addon/doc/en/readme.html -f html -t gfm --wrap=none -o docs/user-guide.md`.
 4. Regenerate `docs/gestures.md` if gestures or default commands changed.
 5. Run the tests, build, install on a real laptop, and try the changed gestures with input help and the log.
-6. Tag the release (for example `v0.5.0`) and attach the `.nvda-addon` file to the GitHub release.
+6. Tag the release (for example `v0.6.0`) and attach the `.nvda-addon` file to the GitHub release. The update finder reads the tag as the version and downloads the attached file whose name ends in `.nvda-addon`, so both must be there, and the release must not be a draft or pre-release.
 
 ## Code style
 

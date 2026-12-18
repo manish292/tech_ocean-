@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- Touchpad map: "Map my touchpad" in the settings records the area you use by dragging one finger around the edges. Gestures, edge swipes and zones are then measured inside that area, which fixes missed and accidental gestures on large touchpads.
+- Touches that start outside the mapped area, such as a resting palm, are ignored (can be turned off).
+- Zones are smaller: 12% of the touchpad by default instead of 22%, adjustable from 5% to 30% in the settings.
+- Update finder: checks GitHub for a new version once a day, shows what is new, and downloads and opens it only if you agree. "Check for updates now" in the settings.
+- New commands: map the touchpad, check for updates.
+- The touchpad map is in its own file, `touchpadMap.py`, shared with the Linux version. `recognizer.py` and `edges.py` are unchanged.
+
 ## 0.5.0
 
 - Edge swipes for the system panels, like VoiceOver: a short one-finger swipe in from an edge reaches the Start button, taskbar apps, system tray, ribbon or menu bar, notifications, quick settings and widgets. The first swipe moves focus there; the same swipe again within 20 seconds opens it.

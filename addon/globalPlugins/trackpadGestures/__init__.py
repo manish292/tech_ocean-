@@ -4,6 +4,8 @@
 # under the "Trackpad Gestures" category. Reading controls can be added, removed and
 # reordered in NVDA Settings, Trackpad Gestures category.
 
+import os
+import threading
 import time
 
 import addonHandler
@@ -27,8 +29,10 @@ from logHandler import log
 from NVDAObjects import NVDAObject
 from scriptHandler import script
 
+from . import recognizer as recognizerModule
 from . import systemPanels
 from .edges import EDGE_NAMES, EdgeDetector
+from .touchpadMap import MappedInput, MapRecorder, TouchpadMap
 from .recognizer import EDGES, Recognizer, allGestureNames, baseName, zoneOf
 
 addonHandler.initTranslation()
@@ -130,6 +134,12 @@ config.conf.spec[CONF] = {
 	"exploreByTouch": "boolean(default=True)",
 	"disableWindowsGestures": "boolean(default=True)",
 	"savedWindowsGestures": "string(default='')",
+	"zoneSize": "integer(default=12, min=5, max=30)",
+	"touchpadMap": "string(default='')",
+	"ignoreOutsideMap": "boolean(default=True)",
+	"autoUpdateCheck": "boolean(default=True)",
+	"lastUpdateCheck": "float(default=0.0)",
+	"skippedVersion": "string(default='')",
 	"textMovement": "option('review', 'caret', default='review')",
 	"readingControlOrder": _listSpec([c[0] for c in READING_CONTROLS]),
 	"readingControlsOff": _listSpec([c[0] for c in READING_CONTROLS if not c[2]]),
@@ -253,7 +263,7 @@ COMMAND_GROUPS = [
 	(_("Information"), ("timeDate", "battery", "clipboard")),
 	(_("Media and volume"), ("playPause", "nextTrack", "previousTrack", "volumeUp", "volumeDown", "mute")),
 	(_("Speech"), ("speechMode",)),
-	(_("Trackpad gestures"), ("toggle", "turnOff")),
+	(_("Trackpad gestures"), ("toggle", "turnOff", "mapTouchpad", "checkUpdates")),
 ]
 
 
@@ -348,9 +358,16 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._workFocus = None
 		self._edgeState = None
 		self._returnSteps = 0
+		self._mapped = None
+		self._mappingOnly = False
+		self._updateBusy = False
 		if globalVars.appArgs.secure:
 			return
+		self._applyZoneSize()
 		NVDASettingsDialog.categoryClasses.append(TrackpadSettingsPanel)
+		if config.conf[CONF]["autoUpdateCheck"] and time.time() - config.conf[CONF]["lastUpdateCheck"] > 24 * 3600:
+			# Once a day at most, 30 seconds after NVDA starts, in the background.
+			core.callLater(30000, self._checkUpdates, False)
 		if config.conf[CONF]["savedWindowsGestures"] and not config.conf[CONF]["enableAtStart"]:
 			# NVDA closed unexpectedly last time while gestures were on: put Windows' gestures back.
 			self._restoreWindowsGestures()
@@ -384,7 +401,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return False
 		rec = Recognizer(self._onGesture, self._onExplore, lambda: config.conf[CONF]["exploreByTouch"])
 		detector = EdgeDetector(rec, self._onGesture)
-		listener = rawinput.TouchpadListener(detector)
+		mapped = MappedInput(detector, TouchpadMap.fromString(config.conf[CONF]["touchpadMap"]),
+			config.conf[CONF]["ignoreOutsideMap"])
+		listener = rawinput.TouchpadListener(mapped)
 		try:
 			log.info("Trackpad Gestures: desktop layout: %s" % systemPanels.readLayout().describe())
 		except Exception:
@@ -394,6 +413,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			ui.message(_("Trackpad gestures could not start. See the NVDA log for details."))
 			return False
 		self._listener = listener
+		self._mapped = mapped
 		if config.conf[CONF]["disableWindowsGestures"]:
 			from . import winGestures
 			old = winGestures.turnOff()
@@ -407,6 +427,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	def _stop(self):
 		listener, self._listener = self._listener, None
+		self._mapped = None
+		self._mappingOnly = False
 		if listener:
 			listener.stop()
 			self._restoreWindowsGestures()
@@ -538,6 +560,157 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				self._restoreWindowsGestures()
 		if self._controlId not in enabledControls():
 			self._controlId = enabledControls()[0]
+		self._applyZoneSize()
+		if self._mapped is not None:
+			self._mapped.ignoreOutside = config.conf[CONF]["ignoreOutsideMap"]
+
+	def _applyZoneSize(self):
+		# Zones are decided in the shared recognizer, which reads this value each time.
+		recognizerModule.EDGE_SIZE = config.conf[CONF]["zoneSize"] / 100.0
+
+	# ----- touchpad map -----
+
+	def startMapping(self):
+		if self._mapped is not None and self._mapped.recorder is not None:
+			ui.message(_("Already mapping. Drag one finger around the edges, then lift it."))
+			return
+		if not self._listener:
+			if not self._start(silent=True):
+				return
+			self._mappingOnly = True  # turn gestures off again when mapping ends
+		recorder = MapRecorder(self._mapNoted, self._mapDone, self._mapTooSmall, self._mapTimeout, time.monotonic)
+		self._mapped.recorder = recorder
+		ui.message(_(
+			"Mapping the touchpad. Put one finger on the touchpad and drag it slowly along all four edges, "
+			"or around the part you want to use. Each beep means a border was noted. Lift your finger when you are done."))
+
+	def _later(self, func, *args):
+		queueHandler.queueFunction(queueHandler.eventQueue, func, *args)
+
+	def _mapNoted(self, side):
+		pitch = {"left": 500, "right": 700, "top": 1000, "bottom": 350}[side]
+		self._later(tones.beep, pitch, 25)
+
+	def _mapDone(self, touchpadMap):
+		self._later(self._finishMapping, touchpadMap)
+
+	def _finishMapping(self, touchpadMap):
+		config.conf[CONF]["touchpadMap"] = touchpadMap.toString()
+		self._saveConfig()
+		if self._mapped is not None:
+			self._mapped.recorder = None
+			self._mapped.map = touchpadMap
+		tones.beep(880, 80)
+		ui.message(_("Touchpad mapped: %d percent of its width and %d percent of its height.") % (
+			round(touchpadMap.width * 100), round(touchpadMap.height * 100)))
+		log.info("Trackpad Gestures: touchpad map saved: %s" % touchpadMap.toString())
+		self._endMapping()
+
+	def _mapTooSmall(self, width, height):
+		self._later(ui.message, _(
+			"That covered too little of the touchpad. Drag your finger all the way around the edges, "
+			"for at least two seconds, then lift it."))
+
+	def _mapTimeout(self):
+		self._later(self._cancelMapping)
+
+	def _cancelMapping(self):
+		if self._mapped is not None:
+			self._mapped.recorder = None
+		ui.message(_("Touchpad mapping cancelled. The previous map is kept."))
+		self._endMapping()
+
+	def _endMapping(self):
+		if self._mappingOnly:
+			self._mappingOnly = False
+			self._stop()
+
+	def resetMap(self):
+		config.conf[CONF]["touchpadMap"] = ""
+		self._saveConfig()
+		if self._mapped is not None:
+			self._mapped.map = None
+		ui.message(_("Touchpad map removed. The whole touchpad is used."))
+
+	# ----- update finder -----
+
+	def _currentVersion(self):
+		try:
+			return addonHandler.getCodeAddon().version
+		except Exception:
+			return "0"
+
+	def _checkUpdates(self, manual):
+		if self._updateBusy:
+			return
+		self._updateBusy = True
+		if manual:
+			ui.message(_("Checking for updates"))
+		threading.Thread(target=self._checkThread, args=(manual,), name="TrackpadGesturesUpdate", daemon=True).start()
+
+	def _checkThread(self, manual):
+		from . import updateCheck
+		try:
+			result = updateCheck.findLatest()
+			error = None
+		except Exception as e:
+			result, error = None, e
+			log.warning("Trackpad Gestures: update check failed: %s" % e)
+		wx.CallAfter(self._checkFinished, manual, result, error)
+
+	def _checkFinished(self, manual, result, error):
+		from . import updateCheck
+		self._updateBusy = False
+		if error is not None:
+			if manual:
+				ui.message(_("Could not check for updates. Check your internet connection."))
+			return
+		config.conf[CONF]["lastUpdateCheck"] = time.time()
+		self._saveConfig()
+		current = self._currentVersion()
+		if not result or not updateCheck.isNewer(result[0], current):
+			if manual:
+				ui.message(_("Trackpad Gestures is up to date, version %s.") % current)
+			return
+		version, url, fileName, notes = result
+		if not manual and version == config.conf[CONF]["skippedVersion"]:
+			return
+		import gui
+		text = _("Trackpad Gestures version %s is available. You have version %s.\n\n"
+			"Download and install it now? NVDA will ask you to confirm the installation.") % (
+			version.lstrip("v"), current)
+		if notes.strip():
+			text += "\n\n" + _("What is new:") + "\n" + notes.strip()[:1500]
+		answer = gui.messageBox(text, _("Trackpad Gestures update"), wx.YES_NO | wx.ICON_INFORMATION)
+		if answer != wx.YES:
+			config.conf[CONF]["skippedVersion"] = version
+			self._saveConfig()
+			return
+		ui.message(_("Downloading the update"))
+		self._updateBusy = True
+		threading.Thread(target=self._downloadThread, args=(url, fileName), name="TrackpadGesturesDownload", daemon=True).start()
+
+	def _downloadThread(self, url, fileName):
+		from . import updateCheck
+		try:
+			path = updateCheck.download(url, fileName)
+			error = None
+		except Exception as e:
+			path, error = None, e
+			log.error("Trackpad Gestures: update download failed", exc_info=True)
+		wx.CallAfter(self._downloadFinished, path, error)
+
+	def _downloadFinished(self, path, error):
+		self._updateBusy = False
+		if error is not None:
+			from . import updateCheck
+			ui.message(_("The download failed. You can download the update from %s") % updateCheck.RELEASES_PAGE)
+			return
+		try:
+			os.startfile(path)  # NVDA opens .nvda-addon files and asks to install them
+		except Exception:
+			log.error("Trackpad Gestures: could not open %s" % path, exc_info=True)
+			ui.message(_("The update was downloaded to %s, but could not be opened.") % path)
 
 	# ----- called from the listener thread -----
 
@@ -763,6 +936,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			ui.message(_("Trackpad gestures off"))
 		else:
 			self._start()
+
+	@script(description=_("Maps the touchpad: drag one finger around its edges"))
+	def script_mapTouchpad(self, gesture):
+		self.startMapping()
+
+	@script(description=_("Checks for a new version of Trackpad Gestures"))
+	def script_checkUpdates(self, gesture):
+		self._checkUpdates(True)
 
 	@script(description=_("Turns trackpad gestures off"), gesture="tp:4fingerDoubleTap")
 	def script_turnOff(self, gesture):
@@ -1292,7 +1473,41 @@ class TrackpadSettingsPanel(SettingsPanel):
 		self.allowMouse = helper.addItem(wx.CheckBox(
 			self, label=_("Allow an external &mouse while gestures are on")))
 		self.allowMouse.SetValue(conf["allowExternalMouse"])
+		self.zoneSize = helper.addLabeledControl(
+			_("Zone si&ze near the edges, in percent of the touchpad:"), wx.SpinCtrl, min=5, max=30,
+			initial=conf["zoneSize"])
+		self.mapStatus = helper.addItem(wx.StaticText(self, label=self._mapText()))
+		mapButtons = guiHelper.ButtonHelper(wx.HORIZONTAL)
+		self.mapButton = mapButtons.addButton(self, label=_("Map m&y touchpad"))
+		self.resetMapButton = mapButtons.addButton(self, label=_("Reset touchpad ma&p"))
+		helper.addItem(mapButtons)
+		self.mapButton.Bind(wx.EVT_BUTTON, self._onMap)
+		self.resetMapButton.Bind(wx.EVT_BUTTON, self._onResetMap)
+		self.ignoreOutside = helper.addItem(wx.CheckBox(
+			self, label=_("Ignore touches that start outside the mapped are&a, such as a resting palm")))
+		self.ignoreOutside.SetValue(conf["ignoreOutsideMap"])
+		self.autoUpdate = helper.addItem(wx.CheckBox(
+			self, label=_("Check for updates aut&omatically, once a day")))
+		self.autoUpdate.SetValue(conf["autoUpdateCheck"])
+		self.checkNowButton = helper.addItem(wx.Button(self, label=_("Chec&k for updates now")))
+		self.checkNowButton.Bind(wx.EVT_BUTTON, lambda e: _plugin and _plugin._checkUpdates(True))
 		self._makeGestureList(helper)
+
+	def _mapText(self):
+		m = TouchpadMap.fromString(config.conf[CONF]["touchpadMap"])
+		if m is None:
+			return _("Touchpad map: not mapped, the whole touchpad is used.")
+		return _("Touchpad map: %d percent of the width and %d percent of the height.") % (
+			round(m.width * 100), round(m.height * 100))
+
+	def _onMap(self, evt):
+		if _plugin:
+			_plugin.startMapping()
+
+	def _onResetMap(self, evt):
+		if _plugin:
+			_plugin.resetMap()
+			self.mapStatus.SetLabel(self._mapText())
 
 	# ----- gesture list -----
 
@@ -1434,6 +1649,9 @@ class TrackpadSettingsPanel(SettingsPanel):
 		conf["blockPointer"] = self.blockPointer.GetValue()
 		conf["disableWindowsGestures"] = self.disableWin.GetValue()
 		conf["allowExternalMouse"] = self.allowMouse.GetValue()
+		conf["zoneSize"] = self.zoneSize.GetValue()
+		conf["ignoreOutsideMap"] = self.ignoreOutside.GetValue()
+		conf["autoUpdateCheck"] = self.autoUpdate.GetValue()
 		checked = self._checked()
 		conf["readingControlOrder"] = list(self._order)
 		conf["readingControlsOff"] = [c for c in self._order if c not in checked]

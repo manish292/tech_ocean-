@@ -4,7 +4,7 @@ Use your laptop's touchpad the way you use TalkBack on an Android phone, or Voic
 
 Windows does not give screen readers access to touchpad fingers; it turns them into mouse movement, which is of little use without sight. This add-on reads each finger directly from the touchpad and turns your movements into screen reader gestures, so the touchpad becomes a second way to work alongside the keyboard.
 
-Version 0.5.0 · Windows 10 and 11 · NVDA 2023.1 or later
+Version 0.6.0 · Windows 10 and 11 · NVDA 2023.1 or later
 
 ## What it does
 
@@ -15,6 +15,8 @@ Version 0.5.0 · Windows 10 and 11 · NVDA 2023.1 or later
 - **Edge swipes for the system panels**, like VoiceOver: swipe in from an edge for the Start button, taskbar, system tray, notifications, quick settings and widgets. The add-on finds your taskbar by itself.
 - **Zones**: the same tap near the top, bottom, left or right edge can do something different.
 - **80 gestures**, every one of which can be given any command in the add-on's settings, sorted by number of fingers.
+- **Touchpad map**: drag a finger around the edges once, and gestures fit your touchpad, large or small. Touches that start outside the mapped area, like a resting palm, are ignored.
+- **Automatic updates**: the add-on checks for a new version once a day and asks before installing it.
 - **No accidental pointer movement**: while gestures are on, the touchpad does not move the pointer or click, and Windows' own three and four finger gestures are switched off, then put back when you finish.
 - Turn it on and off at any time with **NVDA+Shift+G**.
 

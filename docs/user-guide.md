@@ -1,8 +1,44 @@
-# User guide: Trackpad Gestures for NVDA, version 0.5
+# User guide: Trackpad Gestures for NVDA, version 0.6
 
 This add-on lets you use TalkBack-style gestures, with one to four fingers, on your laptop's touchpad, the way VoiceOver gestures work on a MacBook trackpad. Turn it on and off whenever you like.
 
-## What is new in version 0.5
+## What is new in version 0.6
+
+- Touchpad map: drag one finger around the edges of your touchpad, and the add-on learns its real size. This fixes missed and accidental gestures on big touchpads. See "Mapping your touchpad" below.
+- Touches that start outside the mapped area, such as a palm resting on the touchpad, are ignored.
+- Smaller zones: zone gestures now count only within 12 percent of an edge, instead of 22 percent, so ordinary double taps and long presses are not mistaken for zones. You can choose any size from 5 to 30 percent.
+- Update finder: once a day the add-on checks GitHub for a new version and asks before downloading it. You can also check at any time.
+
+## Mapping your touchpad
+
+Touchpads come in many sizes. Gestures are measured as a part of the touchpad, so on a big touchpad a swipe has to be long, and your palm may touch it while you type. Mapping tells the add-on which area you really use.
+
+1.  Open NVDA Settings (NVDA+N, then P, then S) and choose the "Trackpad Gestures" category.
+2.  Tab to the "Map my touchpad" button and press Space. NVDA says "Mapping the touchpad". Trackpad gestures turn on for the mapping if they were off.
+3.  Put one finger on the touchpad and drag it slowly along all four edges, all the way round. On a big touchpad you can go round only the part you want to use, for example the middle of it.
+4.  Each beep means a border was noted: a low beep for the bottom, a high beep for the top, and two middle beeps for the left and right.
+5.  Lift your finger. NVDA says how much of the touchpad is mapped, for example "Touchpad mapped: 70 percent of its width and 80 percent of its height". The map is saved straight away.
+
+- If the drag was too short (under two seconds) or covered less than about a third of the touchpad each way, NVDA asks you to try again. Just put your finger down and go round again.
+- If you do nothing for a minute, mapping is cancelled and your previous map is kept.
+- After mapping, swipes, edge swipes and zones are measured inside the mapped area. Its edges are the edges for edge swipes.
+- "Ignore touches that start outside the mapped area" is on to begin with. A finger that lands outside the area, like a resting palm, does nothing. Turn it off if you want the whole touchpad to work, with gestures still sized to the map.
+- "Reset touchpad map" goes back to using the whole touchpad.
+- The settings also show the current map, for example "Touchpad map: 70 percent of the width and 80 percent of the height".
+- You can give the command "Maps the touchpad" a key or gesture in the gesture list or in NVDA's Input gestures, to map without opening the settings.
+
+## Zone size
+
+In the settings, "Zone size near the edges" sets how close to an edge a double tap or long press must be to count as a zone, in percent of the touchpad (or of the mapped area). The default is 12. Use the Up and Down Arrow keys to change it. A smaller number means you must tap closer to the edge.
+
+## Updates
+
+- With "Check for updates automatically, once a day" checked (the default), the add-on asks GitHub for the newest version 30 seconds after NVDA starts, at most once a day. Nothing else is sent.
+- When there is a new version, a dialog tells you its number and what is new, and asks "Download and install it now?". Choose Yes to download it; NVDA then asks you to confirm the installation and restart. Choose No to be reminded only about later versions.
+- "Check for updates now" in the settings checks straight away, and tells you if you are up to date.
+- Updates are only downloaded from the add-on's own GitHub releases page.
+
+## What was new in version 0.5
 
 - Edge swipes for the system panels, like VoiceOver: a short one-finger swipe in from an edge of the touchpad reaches the Start button, the taskbar, the system tray, the ribbon, notifications, quick settings and widgets. See "Edge swipes for the system panels" below.
 - The add-on finds out by itself which Windows version you have and where your taskbar is, and fits the edge swipes to it.
@@ -236,7 +272,7 @@ Open NVDA Settings, choose the "Trackpad Gestures" category, and in the Gestures
 5.  Shift+Tab takes you back to the tree. "Reset this gesture" puts one gesture back to how it came. "Reset all gestures" puts them all back.
 6.  Press Enter on OK to save. Your choices also show in NVDA's Input gestures dialog, and changes made there show here.
 
-Zones: a zone gesture is the same gesture made near the top, bottom, left or right edge of the touchpad, within about one fifth of it. A zone with no command of its own does the same as the normal gesture. For example, "double tap near the left edge" activates, like a normal double tap, until you give it a command.
+Zones: a zone gesture is the same gesture made near the top, bottom, left or right edge of the touchpad, within about one eighth of it (12 percent; you can change this in the settings). A zone with no command of its own does the same as the normal gesture. For example, "double tap near the left edge" activates, like a normal double tap, until you give it a command.
 
 ## Learning and changing gestures
 
@@ -252,5 +288,5 @@ Zones: a zone gesture is the same gesture made near the top, bottom, left or rig
 ## If something does not work
 
 - Use input help (NVDA+1) to check which gesture the add-on heard.
-- Edge double taps: tap close to the edge, within about one fifth of the touchpad.
+- Edge double taps: tap close to the edge, within about one eighth of the touchpad. If you hit zones by accident, or miss them, change the zone size in the settings.
 - Problems are written to the NVDA log. Press NVDA+F1 and search for "Trackpad Gestures".

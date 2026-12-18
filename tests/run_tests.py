@@ -8,7 +8,7 @@ import sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 failed = False
-for name in ("test_rec", "test_edges", "test_plugin", "test_panels", "test_again"):
+for name in ("test_rec", "test_edges", "test_map", "test_update", "test_plugin", "test_panels", "test_again"):
 	result = subprocess.run([sys.executable, os.path.join("tests", name + ".py")], cwd=root,
 		capture_output=True, text=True)
 	output = result.stdout + result.stderr

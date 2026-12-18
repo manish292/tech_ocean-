@@ -154,3 +154,4 @@ Every gesture the add-on recognises, as listed in NVDA Settings, Trackpad Gestur
 - **Information:** Speaks the time and date; Speaks the battery status; Reads the clipboard
 - **Media and volume:** Next track; Previous track; Turns the volume up; Turns the volume down; Mutes or unmutes the volume
 - **Speech:** Changes the speech mode (talk, beeps, off)
+- **Trackpad gestures:** Maps the touchpad: drag one finger around its edges; Checks for a new version of Trackpad Gestures
